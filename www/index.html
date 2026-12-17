@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://finnhub.io ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'">
+<title>Mes gains en bourse</title>
+<meta name="description" content="Suivre ses investissements en séparant l’argent de maman et le sien.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f3f4f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131614" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root {
+  color-scheme: light dark;
+  --fond: #f3f4f1; --carte: #ffffff; --champ: #ffffff;
+  --texte: #1b201d; --gris: #626a65; --trait: #dfe3dd; --bord-champ: #89918b;
+  --accent: #1d5c46; --sur-accent: #ffffff;
+  --positif: #1a7346; --negatif: #b3372b;
+  --maman: #e3eee8; --moi: #e6ebf5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fond: #131614; --carte: #1c201d; --champ: #131614;
+    --texte: #e9ece9; --gris: #a0a8a2; --trait: #303631; --bord-champ: #707a73;
+    --accent: #8fd0b3; --sur-accent: #10241b;
+    --positif: #6fcf9a; --negatif: #f08d80;
+    --maman: #1d3229; --moi: #222b3d;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--fond); color: var(--texte);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  padding:
+    calc(16px + env(safe-area-inset-top, 0px))
+    calc(16px + env(safe-area-inset-right, 0px))
+    calc(32px + env(safe-area-inset-bottom, 0px))
+    calc(16px + env(safe-area-inset-left, 0px));
+}
+.page { max-width: 1040px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+h1 { font-size: 1.25rem; margin: 4px 0 0; }
+h2 { font-size: 1.05rem; margin: 0 0 12px; }
+p { margin: 0; }
+.gris { color: var(--gris); }
+.petit { font-size: .8125rem; }
+.positif { color: var(--positif); }
+.negatif { color: var(--negatif); }
+.montant { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.boite { background: var(--carte); border: 1px solid var(--trait); border-radius: 16px; padding: 16px; min-width: 0; }
+.soldes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.solde { border-radius: 16px; padding: 16px; min-width: 0; }
+.solde.maman { background: var(--maman); }
+.solde.moi { background: var(--moi); }
+.solde h2 { font-size: .9375rem; font-weight: 600; margin: 0 0 4px; }
+.solde .montant { font-size: clamp(1.25rem, 6vw, 2.25rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
+.totaux { display: grid; gap: 10px; margin: 0; }
+.totaux > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.totaux > div + div { border-top: 1px solid var(--trait); padding-top: 10px; }
+.totaux dd { margin: 0; font-weight: 700; }
+
+.colonnes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.colonne { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+@media (min-width: 800px) { .colonnes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+form { display: grid; gap: 12px; }
+.champs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+label, legend { display: block; font-size: .875rem; font-weight: 600; margin-bottom: 4px; padding: 0; }
+input, select, button { font: inherit; color: inherit; }
+input[type=text], select {
+  width: 100%; min-height: 44px; padding: 8px 12px;
+  background: var(--champ); border: 1px solid var(--bord-champ); border-radius: 10px;
+}
+[aria-invalid=true] { border-color: var(--negatif) !important; }
+.erreur { color: var(--negatif); font-size: .875rem; }
+.erreur:empty { display: none; }
+#x-erreur { margin-top: 10px; }
+button {
+  min-height: 44px; padding: 8px 16px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--bord-champ); background: transparent; font-weight: 600;
+}
+button.principal { background: var(--accent); border-color: var(--accent); color: var(--sur-accent); }
+button.croix { border: 0; width: 44px; padding: 0; color: var(--gris); flex: none; margin-right: -10px; }
+@media (hover: hover) { button:hover { filter: brightness(1.08); } button.croix:hover { color: var(--negatif); } }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+fieldset { border: 0; margin: 0; padding: 0; }
+.choix { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; font-weight: 400; font-size: .9375rem; margin: 0; }
+.choix input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+.suggestions { display: flex; flex-wrap: wrap; gap: 8px; }
+.suggestions:empty { display: none; }
+.suggestions button { font-size: .8125rem; padding: 6px 12px; text-align: left; max-width: 100%; }
+.suggestions span { font-weight: 400; }
+
+ul { list-style: none; margin: 0; padding: 0; }
+.liste > li { padding: 12px 0; border-top: 1px solid var(--trait); }
+.liste > li:first-child { border-top: 0; padding-top: 0; }
+.liste > li:last-child { padding-bottom: 0; }
+.ligne { display: flex; align-items: center; gap: 12px; }
+.ligne .corps { flex: 1; min-width: 0; }
+.nom { font-weight: 600; overflow-wrap: anywhere; }
+.cours { margin-top: 6px; }
+.cours:empty { display: none; }
+#etat-cours { margin: -6px 0 12px; }
+.vente { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; margin-top: 8px; }
+.vente label { margin: 0; }
+.vente .erreur { grid-column: 1 / -1; }
+.pastille {
+  width: 36px; height: 36px; border-radius: 50%; flex: none;
+  display: grid; place-items: center; font-weight: 700; color: #fff;
+}
+.entreprises { display: grid; gap: 12px; }
+.entreprise { border: 1px solid var(--trait); border-radius: 12px; padding: 12px; }
+.entreprise .titre { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; }
+.trio dt { font-size: .8125rem; color: var(--gris); }
+.trio dd { margin: 0; font-weight: 600; font-size: .9375rem; overflow-wrap: anywhere; white-space: normal; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.avec-bouton { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.separe { border-top: 1px solid var(--trait); margin-top: 16px; padding-top: 16px; }
+.confirmation { border: 1px solid var(--bord-champ); border-radius: 12px; padding: 12px; margin-top: 12px; }
+
+#message {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 10;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: max-content; max-width: calc(100vw - 32px);
+  display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; min-height: 52px;
+  background: var(--texte); color: var(--fond); border-radius: 12px;
+}
+#message button { border: 0; text-decoration: underline; text-underline-offset: 3px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <h1>Mes gains en bourse</h1>
+  <p id="alerte" class="boite erreur" role="alert" hidden></p>
+
+  <section class="soldes" aria-label="Soldes">
+    <div class="solde maman"><h2>Argent de maman</h2><p class="montant" id="s-maman"></p></div>
+    <div class="solde moi"><h2>Mes gains à moi</h2><p class="montant" id="s-moi"></p></div>
+  </section>
+
+  <section class="boite" aria-label="Totaux">
+    <dl class="totaux">
+      <div>
+        <dt>Total qui devrait être sur Revolut<p class="petit gris" id="note-reinvesti" hidden></p></dt>
+        <dd class="montant" id="s-total"></dd>
+      </div>
+      <div>
+        <dt>Pas encore investi (disponible)<p class="petit negatif" id="note-dispo" hidden>Tu as investi plus que l’argent disponible.</p></dt>
+        <dd class="montant" id="s-dispo"></dd>
+      </div>
+    </dl>
+  </section>
+
+  <div class="colonnes">
+    <div class="colonne">
+      <section class="boite">
+        <h2>J’ai investi</h2>
+        <form id="f-investir" novalidate autocomplete="off">
+          <div><label for="i-nom">Entreprise</label><input type="text" id="i-nom" list="noms" maxlength="60" placeholder="Nvidia"></div>
+          <div class="suggestions" id="suggestions" role="group" aria-label="Symboles trouvés"></div>
+          <div class="champs">
+            <div><label for="i-montant">Montant en $</label><input type="text" id="i-montant" inputmode="decimal" placeholder="100,00"></div>
+            <div><label for="i-symbole">Symbole boursier</label><input type="text" id="i-symbole" maxlength="10" autocapitalize="characters" spellcheck="false" placeholder="Facultatif"></div>
+          </div>
+          <p class="erreur" id="i-erreur" role="alert"></p>
+          <button class="principal">Ajouter l’investissement</button>
+        </form>
+      </section>
+
+      <section class="boite">
+        <h2>En cours</h2>
+        <p class="petit gris" id="etat-cours" hidden></p>
+        <ul class="liste" id="l-encours"></ul>
+        <p class="gris" id="vide-encours">Aucun investissement en cours.</p>
+      </section>
+
+      <section class="boite">
+        <h2>Ajouter à la main</h2>
+        <form id="f-main" novalidate autocomplete="off">
+          <div>
+            <label for="m-type">Type</label>
+            <select id="m-type">
+              <option value="gain">Un gain</option>
+              <option value="perte">Une perte</option>
+              <option value="sortie">J’ai dépensé / réinvesti mes gains</option>
+            </select>
+          </div>
+          <fieldset id="m-sortie" hidden>
+            <legend>Qu’as-tu fait de cet argent ?</legend>
+            <label class="choix"><input type="radio" name="sortie" value="depense" checked>Dépensé : il a quitté Revolut</label>
+            <label class="choix"><input type="radio" name="sortie" value="reinvesti">Réinvesti : il est resté sur Revolut</label>
+          </fieldset>
+          <div class="champs">
+            <div><label for="m-nom" id="m-nom-label">Entreprise</label><input type="text" id="m-nom" list="noms" maxlength="60" placeholder="Facultatif"></div>
+            <div><label for="m-montant">Montant en $</label><input type="text" id="m-montant" inputmode="decimal" placeholder="20,00"></div>
+          </div>
+          <p class="erreur" id="m-erreur" role="alert"></p>
+          <button class="principal">Ajouter</button>
+        </form>
+      </section>
+    </div>
+
+    <div class="colonne">
+      <section class="boite">
+        <h2>Par entreprise</h2>
+        <ul class="entreprises" id="l-entreprises"></ul>
+        <p class="gris" id="vide-entreprises">Tes entreprises apparaîtront ici après ton premier investissement.</p>
+      </section>
+
+      <section class="boite">
+        <h2>Historique</h2>
+        <ul class="liste" id="l-historique"></ul>
+        <p class="gris" id="vide-historique">Aucun mouvement pour l’instant.</p>
+      </section>
+
+      <section class="boite">
+        <h2>Réglages et sauvegarde</h2>
+        <form id="f-depart" novalidate autocomplete="off">
+          <div><label for="depart">Argent de départ de maman (en $)</label><input type="text" id="depart" inputmode="decimal"></div>
+          <p class="erreur" id="d-erreur" role="alert"></p>
+        </form>
+        <form id="f-cle" class="separe" novalidate autocomplete="off">
+          <div>
+            <label for="cle-api">Clé Finnhub (cours de bourse)</label>
+            <div class="avec-bouton"><input type="text" id="cle-api" spellcheck="false" autocapitalize="none"><button id="b-cle">Enregistrer</button></div>
+          </div>
+          <p class="erreur" id="k-erreur" role="alert"></p>
+          <p class="petit gris">Clé gratuite à créer sur finnhub.io. Elle reste sur cet appareil et n’est pas incluse dans l’export.</p>
+        </form>
+        <div class="separe">
+          <p class="petit gris">Les données restent sur cet appareil. Pour les passer du PC au téléphone, exporte-les ici puis importe le fichier sur l’autre appareil.</p>
+          <div class="actions">
+            <button type="button" id="b-export">Exporter</button>
+            <button type="button" id="b-import">Importer</button>
+            <input type="file" id="fichier" accept=".json,application/json" hidden>
+          </div>
+          <p class="erreur" id="x-erreur" role="alert"></p>
+          <div class="confirmation" id="confirmation" role="group" aria-labelledby="c-texte" hidden>
+            <p id="c-texte"></p>
+            <div class="actions">
+              <button type="button" class="principal" id="c-oui">Remplacer</button>
+              <button type="button" id="c-non">Annuler</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <datalist id="noms"></datalist>
+</main>
+<div id="message" role="status" hidden><span></span><button type="button">Annuler</button></div>
+
+<script>
+'use strict';
+/* Tous les montants sont stockés en centimes (entiers) pour éviter les erreurs d'arrondi. */
+const CLE = 'mes-gains-bourse';
+const CLE_API = 'mes-gains-cle-finnhub';
+const CLE_COURS = 'mes-gains-cours';
+const TYPES = ['gain', 'perte', 'depense', 'reinvesti'];
+const MAX = 1e12; // 10 milliards de $, en centimes
+const $ = id => document.getElementById(id);
+const tauri = window.__TAURI__; // présent dans l'appli Windows et l'APK (Rust), absent sur le web
+
+/* ---------- Montants, dates, noms ---------- */
+const nombre = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const formatNombre = c => nombre.format(c / 100).replace('-', '\u2212');
+const argent = c => formatNombre(c) + '\u00a0$';
+const argentSigne = c => (c > 0 ? '+' : '') + argent(c);
+const formatDate = iso => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/* Accepte « 1 234,56 », « 1234.56 », « 1,234.56 », « 200 $ ». Renvoie des centimes, ou null. */
+function lireMontant(texte) {
+  let t = String(texte).replace(/[\s$]/g, '');
+  const v = t.lastIndexOf(','), p = t.lastIndexOf('.');
+  if (v >= 0 && p >= 0) {
+    const milliers = v > p ? '\\.' : ',', decimale = v > p ? ',' : '\\.';
+    if (!new RegExp('^\\d{1,3}(' + milliers + '\\d{3})+' + decimale + '\\d{1,2}$').test(t)) return null;
+    t = t.replace(new RegExp(milliers, 'g'), '');
+  }
+  const m = /^(\d*)(?:[.,](\d{0,2}))?$/.exec(t);
+  if (!m || !(m[1] || m[2])) return null;
+  const c = Number(m[1] || 0) * 100 + Number((m[2] || '').padEnd(2, '0'));
+  return c <= MAX ? c : null;
+}
+const propre = s => String(s).trim().replace(/\s+/g, ' ');
+const cle = nom => propre(nom).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const SYMBOLE = /^[A-Z][A-Z0-9.-]{0,9}$/;
+
+/* ---------- Données ---------- */
+const vierge = () => ({ version: 1, depart: 50000, enCours: [], mouvements: [] });
+const nouvelId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* Vérifie et nettoie des données lues ; lève une erreur si elles sont inutilisables. */
+function verifier(d) {
+  const centimes = x => { if (!Number.isSafeInteger(x) || x < 0 || x > MAX) throw Error('montant'); return x; };
+  const date = x => { if (typeof x !== 'string' || isNaN(Date.parse(x))) throw Error('date'); return new Date(x).toISOString(); };
+  const texte = x => { if (typeof x !== 'string') throw Error('nom'); return propre(x).slice(0, 60); };
+  if (!d || d.version !== 1 || !Array.isArray(d.enCours) || !Array.isArray(d.mouvements)) throw Error('format');
+  return {
+    version: 1,
+    depart: centimes(d.depart),
+    enCours: d.enCours.map(i => {
+      const r = { id: nouvelId(), nom: texte(i.nom), montant: centimes(i.montant), date: date(i.date) };
+      if (!r.nom || !r.montant) throw Error('investissement');
+      if (typeof i.symbole === 'string' && SYMBOLE.test(i.symbole)) r.symbole = i.symbole;
+      if (r.symbole && Number.isFinite(i.prixAchat) && i.prixAchat > 0) r.prixAchat = i.prixAchat;
+      return r;
+    }),
+    mouvements: d.mouvements.map(m => {
+      if (!TYPES.includes(m.type)) throw Error('type');
+      const r = { id: nouvelId(), type: m.type, nom: texte(m.nom), montant: centimes(m.montant), date: date(m.date) };
+      if (m.revendu !== undefined) {
+        r.investi = centimes(m.investi); r.revendu = centimes(m.revendu); r.dateInvesti = date(m.dateInvesti);
+      }
+      return r;
+    })
+  };
+}
+
+function alerter(texte) { $('alerte').textContent = texte; $('alerte').hidden = false; }
+
+function charger() {
+  let brut = null;
+  try {
+    brut = localStorage.getItem(CLE);
+    return brut ? verifier(JSON.parse(brut)) : vierge();
+  } catch (e) {
+    if (brut) {
+      try { localStorage.setItem(CLE + '-illisible', brut); } catch (_) { /* rien de plus à faire */ }
+      alerter('Les données enregistrées sont illisibles. Importe ta dernière sauvegarde pour les retrouver.');
+    } else alerter('Ce navigateur bloque l’enregistrement : tes données seront perdues à la fermeture.');
+    return vierge();
+  }
+}
+
+let etat = charger();
+const brouillons = new Map(); // textes tapés dans « Revendu », conservés entre deux affichages
+
+function enregistrer() {
+  try { localStorage.setItem(CLE, JSON.stringify(etat)); }
+  catch (_) { alerter('Enregistrement impossible sur cet appareil. Exporte tes données avant de fermer.'); }
+}
+
+/* Applique une modification, avec possibilité de l'annuler depuis le message. */
+function modifier(texte, action) {
+  const avant = JSON.stringify(etat);
+  const valider = () => { enregistrer(); afficher(); rafraichirCours(); };
+  action();
+  valider();
+  afficherMessage(texte, () => { etat = JSON.parse(avant); valider(); });
+}
+
+/* ---------- Calculs ---------- */
+const maPart = m => m.type === 'gain' ? Math.floor(m.montant / 2) : 0; // centime impair : pour maman
+const somme = (liste, f) => liste.reduce((t, x) => t + f(x), 0);
+
+function calculer(e) {
+  const total = type => somme(e.mouvements.filter(m => m.type === type), m => m.montant);
+  const part = somme(e.mouvements, maPart);
+  const reinvesti = total('reinvesti');
+  const maman = e.depart + (total('gain') - part) - total('perte');
+  const moi = part - total('depense') - reinvesti;
+  const enCours = somme(e.enCours, i => i.montant);
+  return { maman, moi, reinvesti, total: maman + moi, dispo: maman + moi + reinvesti - enCours };
+}
+
+function parEntreprise(e) {
+  const groupes = new Map();
+  const groupe = (nom, date) => {
+    const k = cle(nom);
+    let g = groupes.get(k);
+    if (!g) groupes.set(k, g = { nom, date, enCours: 0, resultat: 0, part: 0 });
+    if (date > g.date) { g.date = date; g.nom = nom; }
+    return g;
+  };
+  for (const i of e.enCours) groupe(i.nom, i.date).enCours += i.montant;
+  for (const m of e.mouvements) {
+    if (!m.nom || (m.type !== 'gain' && m.type !== 'perte')) continue;
+    const g = groupe(m.nom, m.date);
+    g.resultat += m.type === 'gain' ? m.montant : -m.montant;
+    g.part += maPart(m);
+  }
+  return [...groupes.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/* ---------- Affichage ---------- */
+/* Petite fabrique d'éléments : le texte passe toujours par textContent, jamais par du HTML. */
+function el(balise, props, ...enfants) {
+  const n = document.createElement(balise);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') n.className = v; else n.setAttribute(k, v);
+  }
+  n.append(...enfants.filter(x => x !== null));
+  return n;
+}
+const signe = c => c > 0 ? ' positif' : c < 0 ? ' negatif' : '';
+
+function pastille(nom) {
+  const k = cle(nom);
+  const p = el('span', { class: 'pastille', 'aria-hidden': 'true' }, [...nom][0].toLocaleUpperCase('fr'));
+  if (k === 'nvidia') { p.style.background = '#76b900'; p.style.color = '#10180a'; }
+  else if (k === 'anthropic') { p.style.background = '#e8833a'; p.style.color = '#1f1006'; }
+  else {
+    let h = 0;
+    for (const c of k) h = (h * 31 + c.codePointAt(0)) >>> 0;
+    p.style.background = `hsl(${175 + h % 170} 55% 33%)`; // du bleu-vert au rose : ni vert Nvidia, ni orange
+  }
+  return p;
+}
+const croix = (action, id, label) =>
+  el('button', { type: 'button', class: 'croix', 'data-action': action, 'data-id': id, 'aria-label': label, title: 'Supprimer' }, '✕');
+
+function ligneEnCours(i) {
+  const champ = el('input', { type: 'text', inputmode: 'decimal', id: 'v-' + i.id, placeholder: '0,00', 'aria-describedby': 'e-' + i.id });
+  champ.value = brouillons.get(i.id) || '';
+  return el('li', null,
+    el('div', { class: 'ligne' },
+      pastille(i.nom),
+      el('div', { class: 'corps' }, el('p', { class: 'nom' }, i.nom), el('p', { class: 'petit gris' }, formatDate(i.date))),
+      el('strong', { class: 'montant' }, argent(i.montant)),
+      croix('suppr-encours', i.id, `Supprimer l’investissement ${i.nom}`)),
+    el('p', { class: 'cours petit', 'data-cours': i.id }),
+    el('form', { class: 'vente', 'data-id': i.id, novalidate: '', autocomplete: 'off' },
+      el('label', { for: 'v-' + i.id }, 'Revendu $'), champ, el('button', null, 'Vendu'),
+      el('p', { class: 'erreur', id: 'e-' + i.id, role: 'alert' })));
+}
+
+function carteEntreprise(g) {
+  const colonne = (titre, texte, classe) => el('div', null, el('dt', null, titre), el('dd', { class: 'montant' + classe }, texte));
+  return el('li', { class: 'entreprise' },
+    el('div', { class: 'ligne' }, pastille(g.nom),
+      el('div', { class: 'corps titre' }, el('span', { class: 'nom' }, g.nom), el('span', { class: 'petit gris' }, formatDate(g.date)))),
+    el('dl', { class: 'trio' },
+      colonne('En cours', argent(g.enCours), ''),
+      colonne('Résultat', argentSigne(g.resultat), signe(g.resultat)),
+      colonne('Ta part', argent(g.part), '')));
+}
+
+const LIBELLES = { gain: 'Gain', perte: 'Perte', depense: 'Gains dépensés', reinvesti: 'Gains réinvestis' };
+function ligneHistorique(m) {
+  const valeur = m.type === 'gain' ? m.montant : -m.montant || 0;
+  const libelle = m.montant === 0 ? 'Ni gain ni perte' : LIBELLES[m.type];
+  const detail = [libelle, formatDate(m.date)];
+  if (m.type === 'gain') detail.push('ta part\u00a0: ' + argent(maPart(m)));
+  const perso = m.type === 'depense' || m.type === 'reinvesti';
+  return el('li', { class: 'ligne' },
+    el('div', { class: 'corps' },
+      el('p', { class: 'nom' }, m.nom || libelle),
+      el('p', { class: 'petit gris' }, (m.nom ? detail : detail.slice(1)).join(' · ')),
+      m.revendu === undefined ? null
+        : el('p', { class: 'petit gris' }, `Investi ${argent(m.investi)} le ${formatDate(m.dateInvesti)}, revendu ${argent(m.revendu)}`)),
+    el('strong', { class: 'montant' + (perso ? '' : signe(valeur)) }, argentSigne(valeur)),
+    croix('suppr-mouvement', m.id, `Supprimer : ${libelle} ${m.nom} ${argent(m.montant)}`));
+}
+
+function remplir(id, elements) {
+  $('l-' + id).replaceChildren(...elements);
+  $('vide-' + id).hidden = elements.length > 0;
+}
+
+function afficher() {
+  const c = calculer(etat);
+  for (const k of ['maman', 'moi', 'total', 'dispo']) {
+    $('s-' + k).textContent = argent(c[k]);
+    $('s-' + k).classList.toggle('negatif', c[k] < 0);
+  }
+  $('note-dispo').hidden = c.dispo >= 0;
+  $('note-reinvesti').hidden = !c.reinvesti;
+  $('note-reinvesti').textContent = `Sans compter ${argent(c.reinvesti)} de gains réinvestis`;
+
+  const recentDabord = liste => liste.map((x, n) => [x, n])
+    .sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).map(x => x[0]);
+  const entreprises = parEntreprise(etat);
+  remplir('encours', recentDabord(etat.enCours).map(ligneEnCours));
+  remplir('entreprises', entreprises.map(carteEntreprise));
+  remplir('historique', recentDabord(etat.mouvements).map(ligneHistorique));
+  $('noms').replaceChildren(...entreprises.map(g => el('option', { value: g.nom })));
+  if (document.activeElement !== $('depart')) $('depart').value = formatNombre(etat.depart);
+  afficherCours();
+}
+
+let minuterie;
+function afficherMessage(texte, annuler) {
+  const boite = $('message');
+  clearTimeout(minuterie);
+  boite.querySelector('span').textContent = texte;
+  boite.querySelector('button').hidden = !annuler;
+  boite.querySelector('button').onclick = () => { boite.hidden = true; annuler(); };
+  boite.hidden = false;
+  minuterie = setTimeout(() => { boite.hidden = true; }, annuler ? 10000 : 5000);
+}
+
+/* Affiche (ou efface) une erreur sous un champ. */
+function erreur(zone, texte, champ) {
+  zone.textContent = texte;
+  zone.closest('form').querySelectorAll('[aria-invalid]').forEach(n => n.removeAttribute('aria-invalid'));
+  if (champ) { champ.setAttribute('aria-invalid', 'true'); champ.focus(); }
+}
+const AIDE_MONTANT = 'Écris un montant supérieur à 0, par exemple 150 ou 150,50.';
+
+/* ---------- Cours de bourse (API Finnhub, 60 appels par minute en gratuit) ----------
+   Économie d'appels : un seul appel par symbole même avec plusieurs investissements, requêtes en
+   parallèle, cache gardé sur l'appareil, pause quand l'appli est cachée ou le quota atteint,
+   et un appel toutes les 15 minutes seulement quand la bourse est fermée. */
+const MINUTE = 60000;
+const lire = k => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };
+const ecrire = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (_) { /* simple cache */ } };
+
+let cours = {}; // { NVDA: { prix, variation, echange, lu } }, les deux derniers en millisecondes
+try { cours = JSON.parse(lire(CLE_COURS)) || {}; } catch (_) { /* cache vide */ }
+let pauseJusqua = 0, pannes = '';
+const demandes = new Map(); // appels en vol, partagés
+
+async function finnhub(chemin, params, cleApi = lire(CLE_API)) {
+  const url = 'https://finnhub.io/api/v1/' + chemin + '?' + new URLSearchParams({ ...params, token: cleApi });
+  const rep = await fetch(url, { signal: AbortSignal.timeout(8000), referrerPolicy: 'no-referrer' });
+  if (rep.status === 429) pauseJusqua = Date.now() + MINUTE;
+  if (!rep.ok) throw Object.assign(Error('finnhub'), { statut: rep.status });
+  return rep.json();
+}
+
+function perime(symbole) {
+  const c = cours[symbole];
+  if (!c) return true;
+  const bourseFermee = c.lu - c.echange > 30 * MINUTE;
+  const achatRecent = etat.enCours.some(i => i.symbole === symbole && !i.prixAchat && Date.now() - Date.parse(i.date) < 5 * MINUTE);
+  return Date.now() - c.lu > (bourseFermee && !achatRecent ? 15 * MINUTE : MINUTE - 5000);
+}
+
+function demanderCours(symbole) {
+  if (!demandes.has(symbole)) {
+    demandes.set(symbole, finnhub('quote', { symbol: symbole }).then(q => {
+      // Finnhub renvoie un prix de 0 pour un symbole inconnu.
+      cours[symbole] = { prix: q.c > 0 ? q.c : 0, variation: q.dp || 0, echange: (q.t || 0) * 1000, lu: Date.now() };
+    }).finally(() => demandes.delete(symbole)));
+  }
+  return demandes.get(symbole);
+}
+
+async function rafraichirCours() {
+  if (!lire(CLE_API) || document.hidden || Date.now() < pauseJusqua) return;
+  const suivis = [...new Set(etat.enCours.map(i => i.symbole).filter(Boolean))];
+  const aLire = suivis.filter(perime).sort((a, b) => (cours[a]?.lu || 0) - (cours[b]?.lu || 0)).slice(0, 50);
+  if (aLire.length) {
+    const echecs = (await Promise.allSettled(aLire.map(demanderCours))).filter(r => r.status === 'rejected').map(r => r.reason.statut);
+    pannes = !echecs.length ? ''
+      : echecs.includes(401) ? 'Clé Finnhub refusée : vérifie-la dans les réglages.'
+      : echecs.includes(429) ? 'Trop de demandes de cours : nouvel essai dans une minute.'
+      : echecs.includes(403) ? 'Certains symboles ne sont pas inclus dans l’offre gratuite de Finnhub.'
+      : 'Cours momentanément indisponibles : derniers cours connus affichés.';
+    for (const s of Object.keys(cours)) if (!etat.enCours.some(i => i.symbole === s)) delete cours[s];
+    ecrire(CLE_COURS, JSON.stringify(cours));
+  }
+  // Le premier cours lu juste après l'achat sert de prix d'achat pour l'estimation.
+  let change = false;
+  for (const i of etat.enCours) {
+    const c = cours[i.symbole], achat = Date.parse(i.date);
+    if (c && c.prix && !i.prixAchat && c.lu >= achat - MINUTE && c.lu <= achat + 5 * MINUTE) { i.prixAchat = c.prix; change = true; }
+  }
+  if (change) enregistrer();
+  afficherCours();
+}
+
+/* Met à jour les cours sans toucher aux champs en cours de saisie. */
+function afficherCours() {
+  const suivis = etat.enCours.filter(i => i.symbole);
+  for (const i of suivis) {
+    const zone = document.querySelector(`[data-cours="${i.id}"]`), c = cours[i.symbole];
+    if (!zone) continue;
+    if (!c) { zone.replaceChildren(el('span', { class: 'gris' }, i.symbole)); continue; }
+    if (!c.prix) { zone.replaceChildren(el('span', { class: 'gris' }, `${i.symbole} : aucun cours trouvé pour ce symbole`)); continue; }
+    const pct = Math.round(c.variation * 100);
+    zone.replaceChildren(el('span', { class: 'gris' }, `${i.symbole} ${argent(Math.round(c.prix * 100))} `),
+      el('span', { class: signe(pct).trim() }, `${pct > 0 ? '+' : ''}${formatNombre(pct)}\u00a0%`));
+    if (i.prixAchat) {
+      const valeur = Math.round(i.montant * c.prix / i.prixAchat), ecart = valeur - i.montant;
+      zone.append(el('br'), el('span', { class: 'gris' }, `Vaut environ ${argent(valeur)} `),
+        el('span', { class: signe(ecart).trim() }, `(${argentSigne(ecart)})`));
+    }
+  }
+  const lus = suivis.map(i => cours[i.symbole]?.lu).filter(Boolean);
+  const quand = lus.length ? new Date(Math.min(...lus)) : null;
+  const heure = quand && quand.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  $('etat-cours').hidden = !suivis.length;
+  $('etat-cours').textContent = !lire(CLE_API) ? 'Ajoute ta clé Finnhub dans les réglages pour voir les cours.'
+    : pannes || (heure ? `Cours du ${heure}, variation du jour. Estimation hors frais.` : 'Lecture des cours…');
+}
+setInterval(rafraichirCours, MINUTE);
+document.addEventListener('visibilitychange', rafraichirCours);
+window.addEventListener('online', rafraichirCours);
+
+/* Recherche du symbole pendant la saisie du nom */
+const CONNUS = { nvidia: 'NVDA', anthropic: 'ANT' };
+let attente, recherche = 0, symboleAuto = true;
+$('i-symbole').addEventListener('input', () => { symboleAuto = !$('i-symbole').value; });
+$('i-nom').addEventListener('input', () => {
+  const nom = propre($('i-nom').value), k = cle(nom), numero = ++recherche;
+  clearTimeout(attente);
+  $('suggestions').replaceChildren();
+  const deja = etat.enCours.find(i => i.symbole && cle(i.nom) === k);
+  const connu = CONNUS[k] || (deja && deja.symbole) || '';
+  if (symboleAuto) $('i-symbole').value = connu;
+  if (connu || !symboleAuto || nom.length < 2 || !lire(CLE_API) || Date.now() < pauseJusqua) return;
+  attente = setTimeout(async () => {
+    let r;
+    try { r = await finnhub('search', { q: nom, exchange: 'US' }); } catch (_) { return; } // simple aide à la saisie
+    if (numero !== recherche || !Array.isArray(r.result)) return;
+    const trouves = r.result.filter(x => SYMBOLE.test(x.symbol) && !x.symbol.includes('.')).slice(0, 4);
+    $('suggestions').replaceChildren(...trouves.map(x => {
+      const b = el('button', { type: 'button' }, x.symbol + ' ', el('span', { class: 'gris' }, x.description));
+      b.onclick = () => { $('i-symbole').value = x.symbol; symboleAuto = false; $('suggestions').replaceChildren(); $('i-montant').focus(); };
+      return b;
+    }));
+  }, 500);
+});
+
+$('cle-api').value = lire(CLE_API);
+$('f-cle').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const champ = $('cle-api'), valeur = champ.value.trim(), zone = $('k-erreur');
+  erreur(zone, '');
+  if (valeur) {
+    $('b-cle').disabled = true;
+    try { await finnhub('quote', { symbol: 'NVDA' }, valeur); }
+    catch (e) {
+      return erreur(zone, e.statut === 401 ? 'Finnhub refuse cette clé. Copie-la à nouveau depuis ton compte Finnhub.'
+        : 'Impossible de vérifier la clé. Vérifie ta connexion et réessaie.', champ);
+    } finally { $('b-cle').disabled = false; }
+  }
+  ecrire(CLE_API, valeur);
+  pannes = '';
+  afficherMessage(valeur ? 'Clé enregistrée' : 'Clé supprimée');
+  afficherCours();
+  rafraichirCours();
+});
+
+/* ---------- Actions ---------- */
+$('f-investir').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const zone = $('i-erreur'), nom = propre($('i-nom').value), montant = lireMontant($('i-montant').value);
+  const symbole = $('i-symbole').value.trim().toUpperCase();
+  if (!nom) return erreur(zone, 'Écris le nom de l’entreprise.', $('i-nom'));
+  if (!montant) return erreur(zone, AIDE_MONTANT, $('i-montant'));
+  if (symbole && !SYMBOLE.test(symbole)) return erreur(zone, 'Écris un symbole comme NVDA, ou laisse le champ vide.', $('i-symbole'));
+  erreur(zone, '');
+  ev.target.reset();
+  clearTimeout(attente);
+  recherche++; symboleAuto = true;
+  $('suggestions').replaceChildren();
+  modifier(`${argent(montant)} investis dans ${nom}`, () =>
+    etat.enCours.push({ id: nouvelId(), nom, montant, date: new Date().toISOString(), ...(symbole && { symbole }) }));
+});
+
+$('l-encours').addEventListener('input', ev => {
+  const f = ev.target.closest('form');
+  if (f) brouillons.set(f.dataset.id, ev.target.value);
+});
+$('l-encours').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const f = ev.target, i = etat.enCours.find(x => x.id === f.dataset.id);
+  if (!i) return;
+  const champ = f.querySelector('input'), revendu = lireMontant(champ.value);
+  if (revendu === null) return erreur(f.querySelector('.erreur'), 'Écris le montant total récupéré, par exemple 150 ou 150,50.', champ);
+  const diff = revendu - i.montant;
+  const texte = diff > 0 ? `${i.nom} : gain de ${argent(diff)}` : diff < 0 ? `${i.nom} : perte de ${argent(-diff)}` : `${i.nom} : ni gain ni perte`;
+  modifier(texte, () => {
+    etat.enCours = etat.enCours.filter(x => x !== i);
+    etat.mouvements.push({
+      id: nouvelId(), type: diff > 0 ? 'gain' : 'perte', nom: i.nom, montant: Math.abs(diff), date: new Date().toISOString(),
+      investi: i.montant, revendu, dateInvesti: i.date
+    });
+  });
+});
+
+$('m-type').addEventListener('change', () => {
+  const sortie = $('m-type').value === 'sortie';
+  $('m-sortie').hidden = !sortie;
+  $('m-nom-label').textContent = sortie ? 'Pour quoi ?' : 'Entreprise';
+});
+$('f-main').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const montant = lireMontant($('m-montant').value);
+  if (!montant) return erreur($('m-erreur'), AIDE_MONTANT, $('m-montant'));
+  erreur($('m-erreur'), '');
+  const choix = $('m-type').value;
+  const type = choix === 'sortie' ? ev.target.elements.sortie.value : choix;
+  modifier(`${LIBELLES[type]} : ${argent(montant)}`, () =>
+    etat.mouvements.push({ id: nouvelId(), type, nom: propre($('m-nom').value), montant, date: new Date().toISOString() }));
+  $('m-nom').value = $('m-montant').value = '';
+});
+
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-action]');
+  if (!b) return;
+  const liste = b.dataset.action === 'suppr-encours' ? 'enCours' : 'mouvements';
+  modifier(liste === 'enCours' ? 'Investissement supprimé' : 'Mouvement supprimé', () => {
+    etat[liste] = etat[liste].filter(x => x.id !== b.dataset.id);
+  });
+});
+
+function changerDepart() {
+  const montant = lireMontant($('depart').value);
+  if (montant === null) return erreur($('d-erreur'), 'Écris un montant, par exemple 500 ou 500,00.', $('depart'));
+  erreur($('d-erreur'), '');
+  if (montant !== etat.depart) modifier(`Argent de départ : ${argent(montant)}`, () => { etat.depart = montant; });
+  $('depart').value = formatNombre(montant);
+}
+$('depart').addEventListener('change', changerDepart);
+$('f-depart').addEventListener('submit', ev => { ev.preventDefault(); changerDepart(); });
+
+/* ---------- Export et import ---------- */
+$('b-export').addEventListener('click', async () => {
+  $('x-erreur').textContent = '';
+  const d = new Date(), deux = n => String(n).padStart(2, '0');
+  const nom = `mes-gains-${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}.json`;
+  const contenu = JSON.stringify({ application: 'mes-gains-en-bourse', unite: 'centimes de dollar', ...etat }, null, 2);
+  if (tauri) { // Windows et Android : la partie Rust ouvre « Enregistrer sous » et écrit le fichier
+    try { if (await tauri.core.invoke('exporter', { nom, contenu })) afficherMessage('Données exportées'); }
+    catch (_) { $('x-erreur').textContent = 'L’export a échoué. Choisis un autre dossier et réessaie.'; }
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([contenu], { type: 'application/json' }));
+  const a = el('a', { href: url, download: nom });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), MINUTE);
+});
+
+let aImporter = null;
+function fermerConfirmation() { aImporter = null; $('confirmation').hidden = true; }
+if (/Android/.test(navigator.userAgent)) $('fichier').removeAttribute('accept'); // Android grise parfois les .json
+$('b-import').addEventListener('click', () => $('fichier').click());
+$('fichier').addEventListener('change', async ev => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  fermerConfirmation();
+  $('x-erreur').textContent = '';
+  try { aImporter = verifier(JSON.parse(await f.text())); }
+  catch (_) { $('x-erreur').textContent = 'Ce fichier n’est pas une sauvegarde valide. Choisis un fichier créé avec «\u00a0Exporter\u00a0».'; }
+  ev.target.value = '';
+  if (!aImporter) return;
+  const decrire = e => `${e.enCours.length} en cours et ${e.mouvements.length} dans l’historique`;
+  $('c-texte').textContent = `Remplacer les données de cet appareil (${decrire(etat)}) par celles du fichier (${decrire(aImporter)}) ?`;
+  $('confirmation').hidden = false;
+  $('c-oui').focus();
+});
+$('c-oui').addEventListener('click', () => {
+  const donnees = aImporter;
+  fermerConfirmation();
+  $('alerte').hidden = true;
+  modifier('Données importées', () => { etat = donnees; });
+});
+$('c-non').addEventListener('click', fermerConfirmation);
+
+/* Deux onglets ouverts : on suit les changements faits dans l'autre. */
+window.addEventListener('storage', ev => {
+  if (ev.key === CLE || ev.key === null) { $('message').hidden = true; etat = charger(); afficher(); }
+});
+
+afficher();
+rafraichirCours();
+
+/* Hors ligne : seulement pour la version web (l'appli Windows et l'APK embarquent déjà les fichiers). */
+if (!tauri && location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

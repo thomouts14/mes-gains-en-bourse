@@ -1,0 +1,8 @@
+node_modules/
+dist/
+# Clé de signature Android : à garder, à ne jamais publier
+cle-android/
+src-tauri/target/
+src-tauri/gen/schemas/
+# Sauvegardes exportées : données personnelles, à ne jamais publier
+mes-gains-*.json

@@ -1,0 +1,55 @@
+name: Fabriquer l'APK Android
+
+# À lancer à la main : onglet Actions > Fabriquer l'APK Android > Run workflow
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # Toujours la même clé : sinon Android refuse d'installer une mise à jour par-dessus l'ancienne version.
+      - name: Installer la clé de signature
+        env:
+          CLE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [ -z "$CLE" ]; then
+            echo "::error::Le secret ANDROID_DEBUG_KEYSTORE manque. Voir le README, partie « APK fabriqué par GitHub »."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          echo "$CLE" | base64 --decode > "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
+          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+
+      - name: Préparer les outils
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android
+          npm ci
+          echo "NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+
+      - name: Créer le projet Android
+        run: |
+          if [ ! -d src-tauri/gen/android ]; then
+            npx tauri android init --ci --skip-targets-install
+            npx tauri icon src-tauri/icons/source.png
+          fi
+
+      - name: Compiler
+        run: |
+          npm run build:android
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk mes-gains-en-bourse.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: mes-gains-en-bourse.apk
+          archive: false
+          if-no-files-found: error

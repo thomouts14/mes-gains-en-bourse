@@ -1,0 +1,17 @@
+{
+  "name": "mes-gains-en-bourse",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Suivre ses investissements en séparant l'argent de maman et le sien.",
+  "scripts": {
+    "icones": "node scripts/generer-icones.js && tauri icon src-tauri/icons/source.png",
+    "start:web": "node scripts/serveur.js",
+    "start:win": "tauri dev",
+    "build:win": "tauri build --bundles nsis",
+    "init:android": "tauri android init && tauri icon src-tauri/icons/source.png",
+    "build:android": "tauri android build --debug --apk --target aarch64"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

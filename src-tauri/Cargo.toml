@@ -1,0 +1,23 @@
+[package]
+name = "mes-gains-en-bourse"
+version = "1.0.0"
+description = "Suivre ses investissements en séparant l'argent de maman et le sien."
+edition = "2021"
+publish = false
+
+# Le code est dans une bibliothèque, car Android charge l'appli sous forme de .so
+[lib]
+name = "mes_gains_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+
+[profile.release]
+opt-level = "s"
+strip = true
