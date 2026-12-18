@@ -6,7 +6,7 @@ Un seul code source, `www/index.html`, sert aux trois versions :
 
 | Version | Technique | Résultat |
 |---|---|---|
-| Web / PWA | HTML, CSS, JavaScript | site GitHub Pages, installable et utilisable hors ligne |
+| Web / PWA | HTML, CSS, JavaScript | sur ton PC seulement (`localhost`), pas de site en ligne |
 | Windows | Rust (Tauri 2) | installateur `.exe` |
 | Android | Rust (Tauri 2) | `.apk` |
 
@@ -14,7 +14,7 @@ Un seul code source, `www/index.html`, sert aux trois versions :
 www/                  l'appli (index.html), le manifest, le service worker, les icônes
 src-tauri/            le programme Rust qui affiche www/ sur Windows et Android
 scripts/              serveur de test et dessin des icônes
-.github/workflows/    déploiement du site et fabrication de l'APK par GitHub
+.github/workflows/    fabrication de l'APK par GitHub
 cle-android/          ta clé de signature Android (privée, non envoyée sur GitHub)
 ```
 
@@ -43,11 +43,7 @@ rustup default stable-msvc
 npm.cmd run start:web
 ```
 
-Ouvre <http://localhost:8080>. Pour l'installer, il faut l'ouvrir depuis `localhost` ou depuis le site en `https` (étape 4) :
-
-- **PC (Chrome, Edge)** : icône d'installation à droite de la barre d'adresse.
-- **Android (Chrome)** : menu ⋮, puis « Ajouter à l'écran d'accueil ».
-- **iPhone (Safari)** : bouton Partager, puis « Sur l'écran d'accueil ».
+Ouvre <http://localhost:8080>. Pour l'installer sur le PC (Chrome, Edge) : icône d'installation à droite de la barre d'adresse. Sur Android, utilise l'APK (étape 5).
 
 ## 2. Cours de bourse
 
@@ -58,6 +54,8 @@ Les cours viennent de [Finnhub](https://finnhub.io). L'offre gratuite permet 60 
 3. En ajoutant un investissement, remplis le « Symbole boursier » (`NVDA` pour Nvidia et `ANT` pour Anthropic sont remplis tout seuls ; pour les autres, l'appli propose des symboles).
 
 La valeur affichée est une **estimation** : elle part du cours lu au moment où tu ajoutes l'investissement, sans les frais. Ajoute donc l'investissement juste après l'achat. Si aucun cours n'a pu être lu dans les 5 minutes, seul le cours est affiché. Les cours ne modifient jamais les soldes : seul le montant « Revendu » compte.
+
+**Bourse en direct** : cette boîte suit jusqu'à 20 entreprises de ton choix, même sans y avoir investi. Pendant l'ouverture de la bourse américaine (en général 15 h 30 à 22 h, heure de Paris), les prix bougent au fil des échanges. Si la connexion en direct est coupée, ils s'actualisent chaque minute. La liste est incluse dans l'export.
 
 La clé reste sur l'appareil. Il faut la saisir une fois sur chacun. Ne l'écris jamais dans le code, car il est public.
 
@@ -70,26 +68,16 @@ npm.cmd run build:win
 La première compilation prend plusieurs minutes. Le fichier se trouve ensuite dans :
 
 ```
-src-tauri\target\release\bundle\nsis\Mes gains en bourse_1.0.0_x64-setup.exe
+src-tauri\target\release\bundle\nsis\Mes gains en bourse_1.1.0_x64-setup.exe
 ```
 
 Comme il n'est pas signé (un certificat est payant), Windows peut afficher « Windows a protégé votre ordinateur » : clique sur « Informations complémentaires », puis « Exécuter quand même ».
 
 Pour tester sans créer d'installateur : `npm.cmd run start:win`
 
-## 4. Déployer sur GitHub Pages
+## 4. Envoyer le code sur GitHub
 
-1. Connecte-toi à GitHub avec le compte **thomouts14**, puis crée un dépôt nommé `mes-gains-en-bourse` sur <https://github.com/new>. Laisse-le vide (sans README). Avec un compte gratuit, il doit être **public**. Tes montants n'y sont pas : ils restent sur tes appareils.
-2. Dans le dépôt : **Settings > Pages > Source**, choisis **GitHub Actions**.
-3. Envoie le projet. Le dépôt Git est déjà préparé sur ce PC :
-
-```powershell
-git push -u origin main
-```
-
-Une fenêtre de connexion s'ouvre la première fois : choisis le compte **thomouts14**.
-
-Le site est en ligne après une ou deux minutes sur `https://thomouts14.github.io/mes-gains-en-bourse/`. Ensuite, chaque envoi le met à jour :
+Le dépôt est `thomouts14/mes-gains-en-bourse`. Il garde une copie du code et sert à fabriquer l'APK. L'appli n'est pas mise en ligne : GitHub Pages reste désactivé. Tes montants n'y sont pas : ils restent sur tes appareils.
 
 ```powershell
 git add .
@@ -193,7 +181,7 @@ Avec Android Studio : `npx.cmd tauri android dev --open` ouvre le projet. Laisse
 
 ## Passer ses données du PC au téléphone
 
-Chaque version (site, `.exe`, APK) garde ses propres données : rien n'est synchronisé tout seul. Utilise « Exporter » sur l'un et « Importer » sur l'autre. L'import **remplace** les données de l'appareil.
+Chaque version (web, `.exe`, APK) garde ses propres données : rien n'est synchronisé tout seul. Utilise « Exporter » sur l'un et « Importer » sur l'autre. L'import **remplace** les données de l'appareil.
 
 Vider les données du navigateur efface aussi celles de l'appli : exporte de temps en temps une sauvegarde.
 
@@ -208,6 +196,6 @@ Quand un gain ne se divise pas en deux, le centime restant va à maman.
 
 ## Modifier l'appli
 
-- Tout est dans `www/index.html`. Relance ensuite `build:win` ou `build:android`. Pour le site, un `git push` suffit.
+- Tout est dans `www/index.html`. Relance ensuite `build:win` ou `build:android`.
 - Numéro de version : `version` dans `package.json`.
 - Icônes : `npm.cmd run icones` après avoir modifié `scripts/generer-icones.js`.

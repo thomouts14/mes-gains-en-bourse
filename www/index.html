@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://finnhub.io ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://finnhub.io wss://ws.finnhub.io ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'">
 <title>Mes gains en bourse</title>
 <meta name="description" content="Suivre ses investissements en séparant l’argent de maman et le sien.">
 <meta name="color-scheme" content="light dark">
@@ -105,7 +105,9 @@ ul { list-style: none; margin: 0; padding: 0; }
 .nom { font-weight: 600; overflow-wrap: anywhere; }
 .cours { margin-top: 6px; }
 .cours:empty { display: none; }
-#etat-cours { margin: -6px 0 12px; }
+#etat-cours, #etat-direct { margin: -6px 0 12px; }
+.prix { text-align: right; }
+#f-suivre { margin-top: 12px; }
 .vente { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; margin-top: 8px; }
 .vente label { margin: 0; }
 .vente .erreur { grid-column: 1 / -1; }
@@ -208,6 +210,21 @@ ul { list-style: none; margin: 0; padding: 0; }
 
     <div class="colonne">
       <section class="boite">
+        <h2>Bourse en direct</h2>
+        <p class="petit gris" id="etat-direct" hidden></p>
+        <ul class="liste" id="l-suivis"></ul>
+        <p class="gris" id="vide-suivis">Suis une entreprise ici, même sans y avoir investi.</p>
+        <form id="f-suivre" novalidate autocomplete="off">
+          <div>
+            <label for="w-nom">Entreprise ou symbole</label>
+            <div class="avec-bouton"><input type="text" id="w-nom" maxlength="60" spellcheck="false" placeholder="Apple ou AAPL"><button id="b-suivre">Suivre</button></div>
+          </div>
+          <p class="erreur" id="w-erreur" role="alert"></p>
+          <div class="suggestions" id="w-suggestions" role="group" aria-label="Entreprises trouvées"></div>
+        </form>
+      </section>
+
+      <section class="boite">
         <h2>Par entreprise</h2>
         <ul class="entreprises" id="l-entreprises"></ul>
         <p class="gris" id="vide-entreprises">Tes entreprises apparaîtront ici après ton premier investissement.</p>
@@ -262,6 +279,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 const CLE = 'mes-gains-bourse';
 const CLE_API = 'mes-gains-cle-finnhub';
 const CLE_COURS = 'mes-gains-cours';
+const MAX_SUIVIS = 20; // entreprises de la boîte « Bourse en direct »
 const TYPES = ['gain', 'perte', 'depense', 'reinvesti'];
 const MAX = 1e12; // 10 milliards de $, en centimes
 const $ = id => document.getElementById(id);
@@ -293,7 +311,7 @@ const cle = nom => propre(nom).normalize('NFD').replace(/[\u0300-\u036f]/g, '').
 const SYMBOLE = /^[A-Z][A-Z0-9.-]{0,9}$/;
 
 /* ---------- Données ---------- */
-const vierge = () => ({ version: 1, depart: 50000, enCours: [], mouvements: [] });
+const vierge = () => ({ version: 1, depart: 50000, enCours: [], mouvements: [], suivis: [] });
 const nouvelId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /* Vérifie et nettoie des données lues ; lève une erreur si elles sont inutilisables. */
@@ -319,8 +337,19 @@ function verifier(d) {
         r.investi = centimes(m.investi); r.revendu = centimes(m.revendu); r.dateInvesti = date(m.dateInvesti);
       }
       return r;
-    })
+    }),
+    suivis: verifierSuivis(d.suivis)
   };
+}
+
+/* Absente des anciennes sauvegardes, cette liste n'est jamais une raison de refuser les données. */
+function verifierSuivis(liste) {
+  const vus = new Map();
+  for (const x of Array.isArray(liste) ? liste : []) {
+    if (!x || typeof x.symbole !== 'string' || !SYMBOLE.test(x.symbole) || vus.has(x.symbole)) continue;
+    vus.set(x.symbole, { symbole: x.symbole, nom: propre(typeof x.nom === 'string' ? x.nom : '').slice(0, 60) || x.symbole });
+  }
+  return [...vus.values()].slice(0, MAX_SUIVIS);
 }
 
 function alerter(texte) { $('alerte').textContent = texte; $('alerte').hidden = false; }
@@ -431,6 +460,14 @@ function ligneEnCours(i) {
       el('p', { class: 'erreur', id: 'e-' + i.id, role: 'alert' })));
 }
 
+function ligneSuivi(x) {
+  return el('li', { class: 'ligne' },
+    pastille(x.nom),
+    el('div', { class: 'corps' }, el('p', { class: 'nom' }, x.nom), el('p', { class: 'petit gris' }, x.symbole)),
+    el('div', { class: 'prix', 'data-direct': x.symbole }),
+    croix('suppr-suivi', x.symbole, `Ne plus suivre ${x.nom}`));
+}
+
 function carteEntreprise(g) {
   const colonne = (titre, texte, classe) => el('div', null, el('dt', null, titre), el('dd', { class: 'montant' + classe }, texte));
   return el('li', { class: 'entreprise' },
@@ -478,6 +515,7 @@ function afficher() {
     .sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).map(x => x[0]);
   const entreprises = parEntreprise(etat);
   remplir('encours', recentDabord(etat.enCours).map(ligneEnCours));
+  remplir('suivis', etat.suivis.map(ligneSuivi));
   remplir('entreprises', entreprises.map(carteEntreprise));
   remplir('historique', recentDabord(etat.mouvements).map(ligneHistorique));
   $('noms').replaceChildren(...entreprises.map(g => el('option', { value: g.nom })));
@@ -512,7 +550,7 @@ const MINUTE = 60000;
 const lire = k => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };
 const ecrire = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (_) { /* simple cache */ } };
 
-let cours = {}; // { NVDA: { prix, variation, echange, lu } }, les deux derniers en millisecondes
+let cours = {}; // { NVDA: { prix, variation, cloture, echange, lu } }, les deux derniers en millisecondes
 try { cours = JSON.parse(lire(CLE_COURS)) || {}; } catch (_) { /* cache vide */ }
 let pauseJusqua = 0, pannes = '';
 const demandes = new Map(); // appels en vol, partagés
@@ -525,9 +563,19 @@ async function finnhub(chemin, params, cleApi = lire(CLE_API)) {
   return rep.json();
 }
 
+/* Séance normale de New York : 9 h 30 à 16 h, du lundi au vendredi (les jours fériés, rien ne s'échange). */
+const heureNewYork = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function enSeance(date) {
+  const p = Object.fromEntries(heureNewYork.formatToParts(date).map(x => [x.type, x.value]));
+  const minutes = p.hour * 60 + Number(p.minute);
+  return p.weekday !== 'Sat' && p.weekday !== 'Sun' && minutes >= 570 && minutes < 960;
+}
+const symbolesSuivis = () => [...new Set([...etat.enCours, ...etat.suivis].map(x => x.symbole).filter(Boolean))];
+
 function perime(symbole) {
   const c = cours[symbole];
   if (!c) return true;
+  if (enSeance(Date.now()) && !enSeance(c.lu)) return true; // la bourse vient d'ouvrir
   const bourseFermee = c.lu - c.echange > 30 * MINUTE;
   const achatRecent = etat.enCours.some(i => i.symbole === symbole && !i.prixAchat && Date.now() - Date.parse(i.date) < 5 * MINUTE);
   return Date.now() - c.lu > (bourseFermee && !achatRecent ? 15 * MINUTE : MINUTE - 5000);
@@ -537,16 +585,74 @@ function demanderCours(symbole) {
   if (!demandes.has(symbole)) {
     demandes.set(symbole, finnhub('quote', { symbol: symbole }).then(q => {
       // Finnhub renvoie un prix de 0 pour un symbole inconnu.
-      cours[symbole] = { prix: q.c > 0 ? q.c : 0, variation: q.dp || 0, echange: (q.t || 0) * 1000, lu: Date.now() };
+      const c = { prix: q.c > 0 ? q.c : 0, variation: q.dp || 0, cloture: q.pc || 0, echange: (q.t || 0) * 1000, lu: Date.now() };
+      const avant = cours[symbole];
+      // Un échange reçu en direct peut être plus récent que cette réponse : on ne revient pas en arrière.
+      if (c.prix && avant && avant.prix && avant.echange > c.echange) appliquerEchange(c, avant.prix, avant.echange);
+      cours[symbole] = c;
     }).finally(() => demandes.delete(symbole)));
   }
   return demandes.get(symbole);
 }
 
+/* ---------- Cours en direct (WebSocket Finnhub) ----------
+   Chaque échange met à jour le prix. Si la connexion tombe, l'actualisation par minute continue
+   et rafraichirCours() retente la connexion à son prochain passage. */
+let direct = null; // { ws, cleApi, abonnes }
+let dernierDirect = 0, affichagePrevu = false;
+
+function appliquerEchange(c, prix, echange) {
+  c.prix = prix; c.echange = echange;
+  if (c.cloture) c.variation = (prix / c.cloture - 1) * 100;
+}
+
+function fermerDirect() {
+  if (!direct) return;
+  const { ws } = direct;
+  direct = null; dernierDirect = 0;
+  ws.close();
+}
+
+/* Ouvre, ajuste ou ferme la connexion selon la clé, la séance et les entreprises suivies. */
+function reglerDirect() {
+  const cleApi = lire(CLE_API), voulus = new Set(symbolesSuivis().slice(0, 50)); // 50 : limite de l'offre gratuite
+  if (!cleApi || !voulus.size || document.hidden || !enSeance(Date.now())) return fermerDirect();
+  if (direct && direct.cleApi !== cleApi) fermerDirect();
+  if (!direct) {
+    const d = direct = { ws: new WebSocket('wss://ws.finnhub.io?token=' + encodeURIComponent(cleApi)), cleApi, abonnes: new Set() };
+    d.ws.onopen = () => { if (direct === d) reglerDirect(); };
+    d.ws.onmessage = ev => { if (direct === d) recevoirDirect(ev.data); };
+    d.ws.onclose = () => { if (direct === d) { direct = null; dernierDirect = 0; afficherCours(); } };
+  }
+  if (direct.ws.readyState !== WebSocket.OPEN) return;
+  const envoyer = (type, symbol) => direct.ws.send(JSON.stringify({ type, symbol }));
+  for (const s of direct.abonnes) if (!voulus.has(s)) { envoyer('unsubscribe', s); direct.abonnes.delete(s); }
+  for (const s of voulus) if (!direct.abonnes.has(s)) { envoyer('subscribe', s); direct.abonnes.add(s); }
+}
+
+function recevoirDirect(texte) {
+  let m;
+  try { m = JSON.parse(texte); } catch (_) { return; }
+  if (m.type !== 'trade' || !Array.isArray(m.data)) return;
+  const derniers = new Map();
+  for (const x of m.data) if (x.p > 0 && x.t >= (derniers.get(x.s)?.t || 0)) derniers.set(x.s, x);
+  for (const [s, x] of derniers) {
+    const c = cours[s];
+    // Il faut une clôture de la veille à jour, sinon la variation du jour serait fausse.
+    if (!c || !c.prix || x.t < c.echange || !enSeance(x.t) || !enSeance(c.lu) || Date.now() - c.lu > 5 * MINUTE) continue;
+    appliquerEchange(c, x.p, x.t);
+    dernierDirect = Date.now();
+    if (!affichagePrevu) { // au plus un affichage par seconde
+      affichagePrevu = true;
+      setTimeout(() => { affichagePrevu = false; afficherCours(); }, 1000);
+    }
+  }
+}
+
 async function rafraichirCours() {
+  reglerDirect();
   if (!lire(CLE_API) || document.hidden || Date.now() < pauseJusqua) return;
-  const suivis = [...new Set(etat.enCours.map(i => i.symbole).filter(Boolean))];
-  const aLire = suivis.filter(perime).sort((a, b) => (cours[a]?.lu || 0) - (cours[b]?.lu || 0)).slice(0, 50);
+  const aLire = symbolesSuivis().filter(perime).sort((a, b) => (cours[a]?.lu || 0) - (cours[b]?.lu || 0)).slice(0, 50);
   if (aLire.length) {
     const echecs = (await Promise.allSettled(aLire.map(demanderCours))).filter(r => r.status === 'rejected').map(r => r.reason.statut);
     pannes = !echecs.length ? ''
@@ -554,7 +660,8 @@ async function rafraichirCours() {
       : echecs.includes(429) ? 'Trop de demandes de cours : nouvel essai dans une minute.'
       : echecs.includes(403) ? 'Certains symboles ne sont pas inclus dans l’offre gratuite de Finnhub.'
       : 'Cours momentanément indisponibles : derniers cours connus affichés.';
-    for (const s of Object.keys(cours)) if (!etat.enCours.some(i => i.symbole === s)) delete cours[s];
+    const suivis = symbolesSuivis();
+    for (const s of Object.keys(cours)) if (!suivis.includes(s)) delete cours[s];
     ecrire(CLE_COURS, JSON.stringify(cours));
   }
   // Le premier cours lu juste après l'achat sert de prix d'achat pour l'estimation.
@@ -567,8 +674,28 @@ async function rafraichirCours() {
   afficherCours();
 }
 
+function afficherDirect() {
+  for (const { symbole } of etat.suivis) {
+    const zone = document.querySelector(`[data-direct="${symbole}"]`), c = cours[symbole];
+    if (!zone) continue;
+    if (!c || !c.prix) { zone.replaceChildren(el('span', { class: 'petit gris' }, c ? 'Aucun cours' : '…')); continue; }
+    const pct = Math.round(c.variation * 100);
+    zone.replaceChildren(el('strong', { class: 'montant' }, argent(Math.round(c.prix * 100))),
+      el('p', { class: 'petit montant' + signe(pct) }, `${pct > 0 ? '+' : ''}${formatNombre(pct)}\u00a0%`));
+  }
+  const lus = etat.suivis.map(x => cours[x.symbole]).filter(c => c && c.prix);
+  const ouverte = enSeance(Date.now()) && lus.some(c => c.lu - c.echange < 30 * MINUTE);
+  $('etat-direct').hidden = !etat.suivis.length;
+  $('etat-direct').textContent = !lire(CLE_API) ? 'Ajoute ta clé Finnhub dans les réglages pour voir les cours.'
+    : pannes || (!lus.length ? 'Lecture des cours…'
+      : !ouverte ? 'Bourse fermée : derniers cours connus.'
+      : Date.now() - dernierDirect < MINUTE ? 'En direct, variation du jour.'
+      : 'Bourse ouverte : cours actualisés chaque minute.');
+}
+
 /* Met à jour les cours sans toucher aux champs en cours de saisie. */
 function afficherCours() {
+  afficherDirect();
   const suivis = etat.enCours.filter(i => i.symbole);
   for (const i of suivis) {
     const zone = document.querySelector(`[data-cours="${i.id}"]`), c = cours[i.symbole];
@@ -618,6 +745,48 @@ $('i-nom').addEventListener('input', () => {
       return b;
     }));
   }, 500);
+});
+
+/* ---------- Entreprises suivies ---------- */
+function suivre(symbole, nom) {
+  $('w-suggestions').replaceChildren();
+  if (etat.suivis.some(x => x.symbole === symbole)) return erreur($('w-erreur'), `Tu suis déjà ${symbole}.`, $('w-nom'));
+  if (etat.suivis.length >= MAX_SUIVIS) return erreur($('w-erreur'), `Tu peux suivre ${MAX_SUIVIS} entreprises au maximum. Retires-en une d’abord.`, $('w-nom'));
+  erreur($('w-erreur'), '');
+  $('w-nom').value = '';
+  modifier(`${nom} ajouté à la bourse en direct`, () => etat.suivis.push({ symbole, nom }));
+}
+
+let rechercheSuivi = 0;
+$('w-nom').addEventListener('input', () => { rechercheSuivi++; $('w-suggestions').replaceChildren(); });
+$('f-suivre').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const champ = $('w-nom'), zone = $('w-erreur'), nom = propre(champ.value), k = cle(nom), tape = nom.toUpperCase();
+  erreur(zone, '');
+  if (!nom) return erreur(zone, 'Écris le nom ou le symbole d’une entreprise.', champ);
+  const deja = etat.enCours.find(i => i.symbole && (cle(i.nom) === k || i.symbole === tape));
+  if (CONNUS[k]) return suivre(CONNUS[k], nom);
+  if (deja) return suivre(deja.symbole, deja.nom);
+  if (!lire(CLE_API)) return erreur(zone, 'Ajoute d’abord ta clé Finnhub dans les réglages.', champ);
+  const numero = ++rechercheSuivi;
+  let r;
+  $('b-suivre').disabled = true;
+  try { r = await finnhub('search', { q: nom, exchange: 'US' }); }
+  catch (e) {
+    return numero === rechercheSuivi && erreur(zone, e.statut === 401 ? 'Clé Finnhub refusée : vérifie-la dans les réglages.'
+      : e.statut === 429 ? 'Trop de demandes : réessaie dans une minute.'
+      : 'Recherche impossible. Vérifie ta connexion et réessaie.', champ);
+  } finally { $('b-suivre').disabled = false; }
+  if (numero !== rechercheSuivi) return;
+  const trouves = (Array.isArray(r.result) ? r.result : []).filter(x => SYMBOLE.test(x.symbol));
+  const exact = trouves.find(x => x.symbol === tape);
+  if (exact) return suivre(exact.symbol, propre(exact.description) || exact.symbol);
+  if (!trouves.length) return erreur(zone, 'Aucune entreprise trouvée. Essaie avec son symbole, par exemple AAPL.', champ);
+  $('w-suggestions').replaceChildren(...trouves.slice(0, 5).map(x => {
+    const b = el('button', { type: 'button' }, x.symbol + ' ', el('span', { class: 'gris' }, x.description));
+    b.onclick = () => suivre(x.symbol, propre(x.description) || x.symbol);
+    return b;
+  }));
 });
 
 $('cle-api').value = lire(CLE_API);
@@ -698,6 +867,9 @@ $('f-main').addEventListener('submit', ev => {
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-action]');
   if (!b) return;
+  if (b.dataset.action === 'suppr-suivi') {
+    return modifier('Entreprise retirée', () => { etat.suivis = etat.suivis.filter(x => x.symbole !== b.dataset.id); });
+  }
   const liste = b.dataset.action === 'suppr-encours' ? 'enCours' : 'mouvements';
   modifier(liste === 'enCours' ? 'Investissement supprimé' : 'Mouvement supprimé', () => {
     etat[liste] = etat[liste].filter(x => x.id !== b.dataset.id);
